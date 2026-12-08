@@ -23,9 +23,11 @@
 //! lets replicas reject stale/lost messages (idempotency & ordering).
 
 pub mod coordinator;
+pub mod ledger;
 pub mod system;
 
 pub use coordinator::{rpc_coordinator, sim_coordinator, Coordinator, Transaction, TxStatus};
+pub use ledger::{LedgerCommand, LedgerMachine, LedgerPhase, LedgerStore};
 pub use system::{System, SystemFactory};
 
 /// Number of clusters in the system.

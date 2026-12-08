@@ -12,3 +12,4 @@ path = "src/main.rs"
 raft = { workspace = true }
 cluster = { workspace = true }
 serde = { version = "1", features = ["derive"] }
+bincode = "1.3"

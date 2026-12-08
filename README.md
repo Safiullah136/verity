@@ -23,6 +23,17 @@ consensus logic:
   separate processes or on separate machines. Distributed transactions run
   unchanged over either backend via the generic `ClusterLike` coordinator.
 
+**Architecture: clusters *and* the coordinator run on Raft.**
+
+- Each data cluster is a replicated Raft group (`cluster::ReplicatedGroup`),
+  holding a key/value state machine.
+- The distributed-transaction **coordinator is itself a replicated Raft group**
+  (`dtx::ledger`): its per-transaction decisions (begin prepare, prepared,
+  commit, abort) are appended to the coordinator's own Raft log before it acts on
+  the data clusters. So a coordinator failure cannot lose or reorder a decision —
+  the next leader re-applies the same committed log. This is the layered design:
+  `cluster → raft` and `coordinator → raft`.
+
 ## Layout
 
 ```
@@ -73,12 +84,13 @@ shared memory between replicas.
 
 ## Verification (Verus)
 
-Verus verifies safety proofs (21 checks, all pass):
+Verus verifies safety proofs (29 checks, all pass):
 
 ```sh
 make verify-raft   # Raft log-matching & state-machine safety
 make verify-dtx    # Distributed-transaction atomicity
 make verify-rpc    # RPC framing: self-delimitation, order-preservation, injectivity
+make verify-ledger # Replicated coordinator ledger: determinism & single decision
 ```
 
 ### Requirements
@@ -128,6 +140,16 @@ Together these are the integrity and ordering guarantees that make the reliable
 (TCP) transport deliver committed commands once, intact, and in order — the
 precondition the Raft log-matching proofs rely on.
 
+`verus-proofs/src/ledger_proof.rs` proves the coordinator's replicated ledger
+(`dtx::ledger`), the layer that makes the coordinator itself run on Raft:
+
+- **Determinism**: a transaction's final decision is a pure function of its
+  applied decision history, so every coordinator replica that applies the same
+  committed Raft log derives the same decision.
+- **Single decision / mutual exclusion**: the "committed" and "aborted"
+  predicates for a transaction are opposites; a transaction can never be left
+  simultaneously committed and aborted by the coordinator.
+
 ## Design notes
 
 - The Raft core (`raft/src/state.rs`) is pure and deterministic: network and
@@ -135,10 +157,14 @@ precondition the Raft log-matching proofs rely on.
   and the real TCP/RPC transport. Reply messages carry their sender id
   (`server_id`), since TCP provides no stable connection identity — the
   attribute necessary to apply append/vote replies to the right peer.
-- The coordinator is generic over a `ClusterLike` backend, so two-phase commit is
-  written once and runs unchanged on top of either the simulator clusters or the
+- Both the data clusters and the coordinator use the same underlying
+  [`cluster::ReplicatedGroup`] primitive, so each is "a replicated state machine
+  on Raft". The coordinator is generic over a `ClusterLike` backend, so two-phase
+  commit is written once and runs on top of either the simulator clusters or the
   RPC clusters.
 - A transaction's writes are sharded to clusters by `fnv1a(key) % 3`. Each
   cluster stages `Prepare` writes as *tentative* (isolated from reads) until the
   coordinator broadcasts `Commit`/`Abort`. Because each cluster is itself a Raft
-  group, a prepare/commit/abort becomes durable once the cluster commits it.
+  group, a prepare/commit/abort becomes durable once the cluster commits it; and
+  because the coordinator's decisions live in its own Raft group, the decisions
+  are durable and consensus-secured too.

@@ -12,12 +12,14 @@
 pub mod cluster;
 pub mod clusterlike;
 pub mod command;
+pub mod replicated;
 pub mod rpc;
 pub mod store;
 
 pub use cluster::{Cluster, Replica};
 pub use clusterlike::ClusterLike;
 pub use command::{KVCommand, KVOp, TransactionCmd};
+pub use replicated::{Backend, ReplicatedGroup};
 pub use rpc::{KvMachine, RpcCluster};
 pub use store::KVStore;
 

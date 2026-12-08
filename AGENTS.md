@@ -11,7 +11,7 @@ This workspace is a Rust Cargo workspace: `raft`, `cluster`, `dtx` crates plus a
 - Distributed transaction demo (RPC backend): `cargo run -p dtx --bin dc`
 - Launch 3 replica processes for one cluster: `make run-cluster` (or `./run_cluster.sh <id> <port>`)
 - Verify Verus proofs:
-  `make verify` (all three), or `make verify-raft` / `make verify-dtx` / `make verify-rpc`
+  `make verify` (all four), or `make verify-raft` / `make verify-dtx` / `make verify-rpc` / `make verify-ledger`
 
 ## Two deployment modes
 
@@ -30,6 +30,18 @@ Wire protocol: framed RPCs (`[u32-le len][bincode]`). Reply messages carry
 The RPC `rpc_proof.rs` Verus proof covers the framing guarantees; the
 process-per-machine deployment is exercised by `raft/tests/live_process_check.rs`
 (ignored; requires `./run_cluster.sh` first).
+
+## Architecture: clusters and coordinator both run on Raft
+
+- Each data cluster is a replicated Raft group (`cluster::ReplicatedGroup`, in
+  `cluster/src/replicated.rs`) over a key/value machine.
+- The coordinator is **also a replicated Raft group**: its per-transaction
+  decisions (`dtx::ledger::LedgerCommand`) are appended to its own
+  `ReplicatedGroup<LedgerMachine>` before it acts on the data clusters
+  (`dtx/src/coordinator.rs`). This makes the coordinator fault-tolerant; the
+  `ledger_proof.rs` Verus proof covers its determinism / single-decision.
+- `cluster::ReplicatedGroup<M: Machine + Default>` is the reusable primitive;
+  keep new replicated components on top of it rather than hand-rolling consensus.
 
 ## Verus
 

@@ -36,4 +36,5 @@ pub use message::{AppendEntries, AppendEntriesReply, Message, NodeId, RequestVot
 pub use server::{
     ClientReply, ClientRequest, Machine, RawOnly, ReplicaAddr, RpcClient, RpcReplica, WireEnvelope,
 };
+pub use sim::SimCluster;
 pub use state::{RaftNode, Role};
