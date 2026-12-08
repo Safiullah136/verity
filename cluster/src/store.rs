@@ -1,8 +1,8 @@
-//! The deterministic key/value state machine applied by every replica.
-//!
-//! The store tracks committed values and also a set of *tentative* writes staged
-//! by open distributed transactions. Only the coordinator-committed writes become
-//! visible to ordinary reads; tentative writes are isolated per transaction.
+// The deterministic key/value state machine applied by every replica.
+// 
+// The store tracks committed values and also a set of *pending* writes staged
+// by open distributed transactions. Only the coordinator-committed writes become
+// visible to ordinary reads; pending writes are isolated per transaction.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -14,14 +14,13 @@ pub enum ValueState {
     /// A committed, visible value.
     Committed(String),
     /// A value staged by transaction `txn_id` but not yet made visible to reads.
-    Tentative { txn_id: u64, value: String },
+    Pending { txn_id: u64, value: String },
 }
 
-/// The replicated, deterministic key/value store.
 #[derive(Debug, Clone, Default)]
 pub struct KVStore {
     committed: BTreeMap<String, String>,
-    tentative: HashMap<u64, HashMap<String, String>>,
+    pending: HashMap<u64, HashMap<String, String>>,
 }
 
 impl KVStore {
@@ -57,20 +56,20 @@ impl KVStore {
     pub fn apply_transaction(&mut self, cmd: &TransactionCmd) {
         match cmd {
             TransactionCmd::Prepare { txn_id, writes } => {
-                let slot = self.tentative.entry(*txn_id).or_default();
+                let slot = self.pending.entry(*txn_id).or_default();
                 for (k, v) in writes {
                     slot.insert(k.clone(), v.clone());
                 }
             }
             TransactionCmd::Commit { txn_id } => {
-                if let Some(slot) = self.tentative.remove(txn_id) {
+                if let Some(slot) = self.pending.remove(txn_id) {
                     for (k, v) in slot {
                         self.committed.insert(k, v);
                     }
                 }
             }
             TransactionCmd::Abort { txn_id } => {
-                self.tentative.remove(txn_id);
+                self.pending.remove(txn_id);
             }
         }
     }
@@ -80,13 +79,13 @@ impl KVStore {
         self.committed.get(key)
     }
 
-    /// The committed value of `key`, or the tentative value of `txn` if the key
+    /// The committed value of `key`, or the pending value of `txn` if the key
     /// is staged by that transaction and not yet committed.
     pub fn get_for_txn(&self, key: &str, txn: u64) -> Option<String> {
         if let Some(v) = self.committed.get(key) {
             return Some(v.clone());
         }
-        if let Some(t) = self.tentative.get(&txn) {
+        if let Some(t) = self.pending.get(&txn) {
             if let Some(v) = t.get(key) {
                 return Some(v.clone());
             }
@@ -95,8 +94,8 @@ impl KVStore {
     }
 
     /// True if `key` is staged by any uncommitted transaction.
-    pub fn is_tentative(&self, key: &str) -> bool {
-        self.tentative
+    pub fn is_pending(&self, key: &str) -> bool {
+        self.pending
             .values()
             .any(|slot| slot.contains_key(key))
     }
@@ -150,7 +149,7 @@ mod tests {
     fn transactions_isolated_until_commit() {
         let mut s = KVStore::new();
         s.apply_command(&KVCommand::Op(KVOp::Put { key: "a".into(), value: "1".into() }));
-        // Stage a tentative write for txn 42.
+        // Stage a pending write for txn 42.
         s.apply_transaction(&TransactionCmd::Prepare {
             txn_id: 42,
             writes: vec![("b".into(), "9".into())],
@@ -165,12 +164,12 @@ mod tests {
     }
 
     #[test]
-    fn abort_discards_tentative() {
+    fn abort_discards_pending() {
         let mut s = KVStore::new();
         s.apply_transaction(&TransactionCmd::Prepare { txn_id: 7, writes: vec![("k".into(), "v".into())] });
-        assert!(s.is_tentative("k"));
+        assert!(s.is_pending("k"));
         s.apply_transaction(&TransactionCmd::Abort { txn_id: 7 });
-        assert!(!s.is_tentative("k"));
+        assert!(!s.is_pending("k"));
         assert_eq!(s.get("k"), None);
     }
 }

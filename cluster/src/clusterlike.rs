@@ -1,6 +1,6 @@
-//! A common interface over a replicated cluster, so the distributed-transaction
-//! coordinator can drive either the in-memory simulator cluster or the real
-//! TCP/RPC cluster with one implementation of two-phase commit.
+// A common interface over a replicated cluster, so the distributed-transaction
+// coordinator can drive either the in-memory simulator cluster or the real
+// TCP/RPC cluster with one implementation of two-phase commit.
 
 use crate::command::TransactionCmd;
 use crate::{Cluster, RpcCluster};

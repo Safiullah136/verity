@@ -1,16 +1,10 @@
-//! The commands submitted to the replicated state machine of a cluster.
-//!
-//! These serialize to the same `Vec<u8>` payload used by the Raft log, so a
-//! cluster is just a K/V state machine over a Raft log.
+// The commands submitted to the replicated state machine of a cluster.
 
 use serde::{Deserialize, Serialize};
 
-/// A single key/value operation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum KVOp {
-    /// Sets `key` to `value`.
     Put { key: String, value: String },
-    /// Deletes `key`.
     Delete { key: String },
 }
 
@@ -24,12 +18,6 @@ pub enum KVCommand {
 }
 
 /// A transaction coordinator's intent, embedded as a command.
-///
-/// Distributed transactions **prepare** writes on each participating cluster
-/// and later **commit** or **abort** them. Clusters keep tentative (uncommitted)
-/// writes isolated until the coordinator commits or aborts, so participating
-/// replicas stay consistent even though no single cluster sees the whole
-/// transaction.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TransactionCmd {
     /// Stage a set of (key, value) writes for a transaction on this cluster.
