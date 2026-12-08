@@ -1,0 +1,10 @@
+[package]
+name = "cluster"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+raft = { workspace = true }
+serde = { version = "1", features = ["derive"] }
+bincode = "1.3"

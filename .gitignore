@@ -1,0 +1,6 @@
+/target
+**/*.rs.bk
+verus.zip
+/verus
+/verus-x86-linux
+Cargo.lock

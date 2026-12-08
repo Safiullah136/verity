@@ -1,0 +1,9 @@
+[package]
+name = "raft"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+bincode = "1.3"
